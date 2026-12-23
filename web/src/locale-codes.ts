@@ -28,6 +28,7 @@ export const targetLocales = [
   `pt-BR`,
   `ru-RU`,
   `tr-TR`,
+  `vi-VN`,
   `zh-Hans`,
   `zh-Hant`,
 ] as const;
@@ -54,6 +55,7 @@ export const allLocales = [
   `pt-BR`,
   `ru-RU`,
   `tr-TR`,
+  `vi-VN`,
   `zh-Hans`,
   `zh-Hant`,
 ] as const;
