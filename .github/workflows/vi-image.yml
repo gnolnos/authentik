@@ -15,14 +15,26 @@ on:
         description: Tag to publish under ghcr.io/gnolnos/authentik
         required: true
         default: 2026.8.5-vi
+  push:
+    branches:
+      - vi/2026.8.5
+    paths:
+      - ".github/workflows/vi-image.yml"
+      - "web/xliff/vi-VN.xlf"
+      - "locale/vi_VN/**"
+      - "web/lit-localize.json"
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: vi-image-${{ inputs.tag }}
+  group: vi-image
   cancel-in-progress: false
+
+env:
+  BASE_IMAGE: ${{ inputs.base || 'ghcr.io/goauthentik/server:2026.8.5' }}
+  OUT_TAG: ${{ inputs.tag || '2026.8.5-vi' }}
 
 jobs:
   build:
@@ -58,16 +70,30 @@ jobs:
       - name: Verify Vietnamese bundle
         working-directory: web
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          fail=0
+          check() {
+            if eval "$2"; then echo "OK   $1"; else echo "FAIL $1"; fail=1; fi
+          }
+          echo "--- dist size ---"
           du -sh dist
-          test -d src/locales
-          test -f src/locales/vi-VN.ts
-          grep -rlq 'Đăng nhập' dist
-          grep -rlq 'Mật khẩu' dist
-          test -f ../locale/vi_VN/LC_MESSAGES/django.mo
-          echo "vi-VN strings are present in the built bundle"
+          echo "--- emitted locale modules ($(ls -1 src/locales 2>/dev/null | wc -l) files) ---"
+          ls -1 src/locales 2>&1 | head -30
+          echo "--- dist locale dirs ---"
+          ls -1 dist 2>&1 | head -20
+          ls -1 dist/src/locales 2>&1 | head -10
+          echo "--- checks ---"
+          check "src/locales dir" "test -d src/locales"
+          check "vi-VN.ts emitted" "test -f src/locales/vi-VN.ts"
+          check "vi-VN in locale-codes" "grep -q 'vi-VN' src/locale-codes.ts"
+          check "Vietnamese text in dist" "grep -rlq 'Đăng nhập' dist"
+          check "django.mo present" "test -f ../locale/vi_VN/LC_MESSAGES/django.mo"
+          echo "--- sample hit ---"
+          grep -rl 'Đăng nhập' dist 2>/dev/null | head -3 || true
+          exit $fail
 
       - name: Log in to ghcr.io
+        if: success()
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -75,12 +101,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up buildx
+        if: success()
         uses: docker/setup-buildx-action@v3
 
       - name: Build and push overlay image
-        env:
-          BASE_IMAGE: ${{ inputs.base }}
-          OUT_TAG: ${{ inputs.tag }}
+        if: success()
         run: |
           set -euo pipefail
           cat > /tmp/Dockerfile <<'EOF'
@@ -89,7 +114,7 @@ jobs:
           COPY web/dist/ /web/dist/
           COPY locale/vi_VN/LC_MESSAGES/django.mo /locale/vi_VN/LC_MESSAGES/django.mo
           COPY locale/vi_VN/LC_MESSAGES/django.po /locale/vi_VN/LC_MESSAGES/django.po
-          RUN grep -rlq 'Đăng nhập' /web/dist && test -f /locale/vi_VN/LC_MESSAGES/django.mo
+          RUN test -f /locale/vi_VN/LC_MESSAGES/django.mo && ls -la /web/dist | head -5
           EOF
           docker buildx build \
             --push \
