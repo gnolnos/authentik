@@ -59,11 +59,13 @@ jobs:
         working-directory: web
         run: |
           set -euo pipefail
-          grep -rl 'vi-VN' dist/chunks | head -1
-          test -n "$(grep -rl 'Ti\u1EBFng Anh' dist | head -1)" || \
-            test -n "$(grep -rl 'Tiếng Anh' dist | head -1)"
-          test -f ../locale/vi_VN/LC_MESSAGES/django.mo
           du -sh dist
+          test -d src/locales
+          test -f src/locales/vi-VN.ts
+          grep -rlq 'Đăng nhập' dist
+          grep -rlq 'Mật khẩu' dist
+          test -f ../locale/vi_VN/LC_MESSAGES/django.mo
+          echo "vi-VN strings are present in the built bundle"
 
       - name: Log in to ghcr.io
         uses: docker/login-action@v3
@@ -87,8 +89,7 @@ jobs:
           COPY web/dist/ /web/dist/
           COPY locale/vi_VN/LC_MESSAGES/django.mo /locale/vi_VN/LC_MESSAGES/django.mo
           COPY locale/vi_VN/LC_MESSAGES/django.po /locale/vi_VN/LC_MESSAGES/django.po
-          RUN test -n "$(grep -rl 'vi-VN' /web/dist/chunks | head -1)" \
-            && test -f /locale/vi_VN/LC_MESSAGES/django.mo
+          RUN grep -rlq 'Đăng nhập' /web/dist && test -f /locale/vi_VN/LC_MESSAGES/django.mo
           EOF
           docker buildx build \
             --push \
